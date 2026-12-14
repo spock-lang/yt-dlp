@@ -593,7 +593,7 @@ class JSInterpreter:
                     try:
                         ret, should_abort = self.interpret_statement(stmt, local_vars, allow_recursion)
                         if should_abort:
-                            return ret
+                            return ret, True
                     except JS_Break:
                         break
                 if matched:
