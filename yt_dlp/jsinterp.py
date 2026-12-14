@@ -26,7 +26,7 @@ def int_to_int32(n):
     return n
 
 
-def _js_bit_op(op):
+def _js_bit_op(op, unsigned=False):
     def zeroise(x):
         if x in (None, JS_Undefined):
             return 0
@@ -36,6 +36,8 @@ def _js_bit_op(op):
         return int(float(x))
 
     def wrapped(a, b):
+        if unsigned:
+            return (zeroise(a) & 0xFFFFFFFF) >> (zeroise(b) & 0x1F)
         return int_to_int32(op(int_to_int32(zeroise(a)), int_to_int32(zeroise(b))))
 
     return wrapped
@@ -179,6 +181,7 @@ _OPERATORS = {  # None => Defined in JSInterpreter._operator
     '<': _js_comp_op(operator.lt),
     '>': _js_comp_op(operator.gt),
 
+    '>>>': _js_bit_op(operator.rshift, unsigned=True),
     '>>': _js_bit_op(operator.rshift),
     '<<': _js_bit_op(operator.lshift),
 
@@ -375,6 +378,20 @@ class JSInterpreter:
         right_val = self.interpret_expression(right_expr, local_vars, allow_recursion)
         if not _OPERATORS.get(op):
             return right_val
+
+        if op == '+' and left_val is None and expr.lstrip().startswith('+'):
+            if isinstance(right_val, str):
+                s = right_val.strip()
+                if not s:
+                    return 0
+                try:
+                    return int(s, 0) if s.startswith(('0x', '0X')) else int(s)
+                except ValueError:
+                    try:
+                        return float(s)
+                    except ValueError:
+                        return float('nan')
+            return right_val or 0
 
         # TODO: This is only correct for str+str and str+number; fix for str+array, str+object, etc
         if op == '+' and (isinstance(left_val, str) or isinstance(right_val, str)):
@@ -708,6 +725,10 @@ class JSInterpreter:
             right_expr = separated.pop()
             while True:
                 if op in '?<>*-' and len(separated) > 1 and not separated[-1].strip():
+                    if op == '>':
+                        while len(separated) > 2 and not separated[-1].strip() and not separated[-2].strip():
+                            separated.pop()
+                            right_expr = f'{op}{right_expr}'
                     separated.pop()
                 elif not (separated and op == '?' and right_expr.startswith('.')):
                     break
